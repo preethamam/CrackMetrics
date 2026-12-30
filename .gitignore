@@ -1,0 +1,42 @@
+# Ignore Mac system files
+.DS_store
+
+# Ignore node_modules folder
+node_modules
+
+# Ignore all files
+*.txt
+*.mat
+*.jpg
+*.png
+*.bmp
+*.JPG
+*.PNG
+*.bmp
+*.BMP
+*.MAT
+*.pdf
+*.PDF
+
+# Images used by the documentation
+!docs/images/*.png
+
+# Sample image used by crackwidth.m
+!data/samples/crop_A.bmp
+
+# License of the bundled skeleton code
+!thirdParty/skeleton/license.txt
+
+# Personal experiments and local-only helper
+/experiments/
+compileCFiles.m
+
+# Ignore files related to API keys
+.env
+
+# Ignore SASS config files
+.sass-cache
+
+# Ignore Python bytecode cache
+__pycache__/
+*.pyc

@@ -31,7 +31,7 @@ Measured values compared with the known values of synthetic cracks:
 - Deep Learning Toolbox, only for the classifiers in `crackBranchesExtraction.m`
 - Python with PyTorch and an NVIDIA GPU, only for CrackDenseLinkNet
 
-See [Installation](docs/installation.md) for details, including which centerline methods work on Windows, Linux and macOS.
+See [Requirements](docs/requirements.md) for the full list, and [Installation](docs/installation.md) for details, including which centerline methods work on Windows, Linux and macOS.
 
 ## Quick start
 
@@ -97,6 +97,7 @@ This measures the sample image `data/samples/crop_A.bmp`. For your own crack, ch
     ├── usage.md                  Settings, inputs and outputs
     ├── methodology.md            How the measurement works, and its limitations
     ├── codeStructure.md          What each file does
+    ├── requirements.md           What the software must do, and how to check it
     └── images/                   Figures used in the documentation
 ```
 

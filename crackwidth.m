@@ -64,6 +64,11 @@ imageAlgotithmSwitch = 3;
 % Unit scale of pixel in world units
 pixelScale = 1;% * 0.3736; %0.481; 
 
+% Resize factor of the input image, between 0 and 1. 1: full size (most accurate)
+% Smaller is faster. pixelScale always refers to the original image; the results are
+% corrected for the resizing.
+resizeScale = 1;
+
 % File to write output
 outputFolder = fullfile(projectRoot, 'results', 'statistics');
 if ~exist(outputFolder, 'dir'), mkdir(outputFolder); end
@@ -72,12 +77,31 @@ fileName2write = fullfile(outputFolder, 'ZZZ_crackStatistics.txt');
 % Moving window size
 movWindowSize = 3;
 
+% Moving window type
+% 'mean' | 'median'
+movWindowType = 'mean';
+
+% Crack width as a distance or a pixel count
+% true: true distance | false: pixel count (diagonal cracks measure too narrow)
+trueDistanceWidth = false;
+
+% Drop a width line longer than this many times the local crack thickness
+% (junction outliers). Inf: keep all
+maxWidthRatio = 1.3;
+
 % Skeleton orientation block size
 skelOrientBlockSize = 5;
 
 % Crack background
 % 'white' | 'black'
 BWWF_crackWidthLine_background = 'white';
+
+% Background of the smooth crack width map
+% 'white' | 'black'
+crackMapBackground = 'black';
+
+% Smoothing length of the crack width map in pixels (larger is smoother)
+crackMapSmoothness = 5;
 
 % Show crack lines movie
 crackLineMovie = 0;
@@ -99,6 +123,20 @@ ImageID = fullfile(projectRoot, 'data', 'samples', 'crop_A.bmp');
 % Igray = rot90(Igray,-1);
 % Igray = imresize(Igray, 0.25);
 Igray = Ioriginal;
+
+% Resize the image, and find the real size of a pixel after resizing
+if (resizeScale ~= 1)
+    if islogical(Ioriginal)
+        Ioriginal = imresize(double(Ioriginal), resizeScale) > 0.5;
+    else
+        Ioriginal = imresize(Ioriginal, resizeScale);
+    end
+    if islogical(Igray)
+        Igray = double(Igray);
+    end
+    Igray = imresize(Igray, resizeScale);
+end
+pixelSize = pixelScale / resizeScale;
 
 %--------------------------------------------------------------------------
 % Blob removal parameters
@@ -175,14 +213,14 @@ elseif (imageAlgotithmSwitch == 2)
     BW2 = bwareaopen(BW, round(delsig * sigma_hessian), 8);
 elseif (imageAlgotithmSwitch == 0)
     if(bytesppix > 1)
-        BW2 = imcomplement(imbinarize(rgb2gray(imresize(Ioriginal,1))));
+        BW2 = imcomplement(imbinarize(rgb2gray(Ioriginal)));
     else
         BW2 = imbinarize(Ioriginal);
     end
     
 elseif (imageAlgotithmSwitch == 3)
     if(bytesppix > 1)
-        BW2 = imbinarize(rgb2gray(imresize(Ioriginal,0.25)));
+        BW2 = imbinarize(rgb2gray(Ioriginal));
     elseif (bytesppix == 1 && islogical(Ioriginal))
         BW2 = Ioriginal;
     else
@@ -249,79 +287,17 @@ time_cracknormal2width = tic;
 % Debug only: replaces the computed skeleton with a precomputed one
 % BWFMM = imread(fullfile(projectRoot, 'data', 'debugCases', 'binary_skel_python.png'));
 
-% Calculate skeleton orientations
-Orientations = skeletonOrientation(BWFMM,skelOrientBlockSize); %5x5 box
-Onormal90 = BWFMM .* (Orientations + 90); %easier to view normals
-Onormal270 = BWFMM .*(Orientations + 270); %easier to view normals
-OnrOrient = sind(Orientations);
-OncOrient = cosd(Orientations);
-Onr90 = sind(Onormal90);   %vv
-Onc90 = cosd(Onormal90);   %uu
-Onr270 = sind(Onormal270);   %vv
-Onc270 = cosd(Onormal270);   %uu
-[r,Norm_BWWF] = find(BWFMM);   %row/cols
-idx = find(BWFMM);     %Linear indices into Onr/Onc
-
-%% Crack width extraction
-%--------------------------------------------------------------------------
-angle_1 = Onormal90(idx);
-angle_2 = Onormal270(idx);
-mycell = cell(2,numel(r));
-XYBresenham = zeros(numel(angle_1),4);
-
-% Clock start
-time_crackwidth = tic;
-for i=1:numel(r)
-    mycell{1,i} = crackWidthLocation(Norm_BWWF(i),r(i),angle_1(i),BW4);
-    mycell{2,i} = crackWidthLocation(Norm_BWWF(i),r(i),angle_2(i),BW4);
-    XYBresenham(i,:) = [mycell{1,i}{1,1}(end), mycell{1, i}{2, 1}(end),...
-                        mycell{2,i}{1,1}(end), mycell{2, i}{2, 1}(end)];
-end
+% Widths are measured on BW2, the crack before morphological closing
+[bresenham_cell, r, c, idx, Orientations, Onormal90, Onormal270, OnrOrient, OncOrient, ...
+    Onr90, Onc90, Onr270, Onc270, crackWidthscaled, crackLengthscaled, minCrackWidth, maxCrackWidth, ...
+    averageCrackWidth, stdCrackWidth, RMSCrackWidth] = crackAnalysis(BW2, BWFMM, skelOrientBlockSize, ...
+                                                        pixelSize, movWindowSize, movWindowType, ...
+                                                        trueDistanceWidth, maxWidthRatio);
 
 % Clock end
-time_crackwidth = toc(time_crackwidth);
-
-%% Find the crackline coordinates
-% cell, array initialization
-bresenham_cell = cell(length(XYBresenham),2);
-crackWidth_kernel = zeros(length(XYBresenham),1);
-crackWidth_bresenham = zeros(length(XYBresenham),1);
-
-% Clock start
-time_bresenham = tic;
-for i=1:length(XYBresenham)
-    [x_bresenham, y_bresenham] = bresenham(XYBresenham(i,1), XYBresenham(i,2),...
-            XYBresenham(i,3), XYBresenham(i,4));
-    bresenham_cell{i,1} = x_bresenham;
-    bresenham_cell{i,2} = y_bresenham;
-    
-%     crackWidthLength = sqrt((XYBresenham(i,1) - XYBresenham(i,3))^2 + ...
-%                        (XYBresenham(i,2) - XYBresenham(i,4))^2);
-%     SE = strel('line',round(crackWidthLength),round(angle_1(i)));
-%     crackSEidx     = find(SE.Neighborhood);
-%     crackWidth_kernel(i)  = numel(crackSEidx);
-    crackWidth_bresenham(i) = numel(x_bresenham);
-end
-
-% Clock end
-time_bresenham = toc(time_bresenham);
 time_cracknormal2width = toc(time_cracknormal2width);
 
 %% Write output
-% Crackwidth scaled
-crackWidthscaled  = crackWidth_bresenham * pixelScale;
-crackLengthscaled = numel(idx) * pixelScale;
-
-% Moving window avaerage
-crackWidthscaled = movmean(crackWidthscaled, movWindowSize);
-
-% Statistics of crackwidth
-minCrackWidth = min(crackWidthscaled);
-maxCrackWidth = max(crackWidthscaled);
-averageCrackWidth = mean(crackWidthscaled);
-stdCrackWidth = std(crackWidthscaled);
-RMSCrackWidth = rms(crackWidthscaled);
-
 % Writing the output
 writeOutput;
 
@@ -363,7 +339,7 @@ grid on
 figure; 
 imshow(BW4);
 hold on
-plot(Norm_BWWF,r,'.','Color',[1 0 0]);
+plot(c,r,'.','Color',[1 0 0]);
 title ('Crack centerline');
 f1h = findobj(gcf,'type','axes');
 hold off
@@ -380,7 +356,7 @@ grayCL = imoverlay(BW4, BWFMM, [0.2 0.2 0.2]);
 figure;
 imagesc(crackDistmapValues); axis equal; axis tight; axis off;
 hold on
-plot(Norm_BWWF,r,'.','Color',[0.5 0.5 0.5]);
+plot(c,r,'.','Color',[0.5 0.5 0.5]);
 myColorMap = jet(256);
 myColorMap(1,:) = 0;
 colormap(myColorMap); c1 = colorbar;
@@ -394,10 +370,10 @@ greenCL = imoverlay(BW4, BWFMM, [0 1 0]);
 figure,
 imshow(BW4);
 hold on
-plot(Norm_BWWF,r,'.','Color',[0 1 0]);
-h1 = quiver(Norm_BWWF,r,Onc90(idx),-Onr90(idx),'color',[1 0 0]);
-h2 = quiver(Norm_BWWF,r,Onc270(idx), -Onr270(idx),'color',[0 0 1]);
-h3 = quiver(Norm_BWWF,r,OncOrient(idx),-OnrOrient(idx),'color',[0.1 0.1 0.1]);
+plot(c,r,'.','Color',[0 1 0]);
+h1 = quiver(c,r,Onc90(idx),-Onr90(idx),'color',[1 0 0]);
+h2 = quiver(c,r,Onc270(idx), -Onr270(idx),'color',[0 0 1]);
+h3 = quiver(c,r,OncOrient(idx),-OnrOrient(idx),'color',[0.1 0.1 0.1]);
 set(h1,'MaxHeadSize',1,'AutoScaleFactor',0.25);
 set(h2,'MaxHeadSize',1,'AutoScaleFactor',0.25);
 set(h3,'MaxHeadSize',0.5,'AutoScaleFactor',0.025);
@@ -410,7 +386,7 @@ linkaxes([f1h,f2h],'xy')
 %--------------------------------------------------------------------------
 % Plot the crack width factor
 BWWidthFactor = zeros(size(BW4));
-for m = 1:length(bresenham_cell)
+for m = 1:size(bresenham_cell, 1)
     xnew_array = bresenham_cell{m,1};
     ynew_array = bresenham_cell{m,2};
     for n = 1:numel(xnew_array)
@@ -499,7 +475,7 @@ title ('Crack normal angle variation visualization along center line');
 % Single crack width visualization
 crackCL = imoverlay(BW4,BWFMM,[1 0 0]);
 singlecrackWidth = false(size(BW4));
-for i = 10
+for i = min(10, size(bresenham_cell, 1)) % The last line if the crack is shorter
         x_bresenham = bresenham_cell{i,1};
         y_bresenham = bresenham_cell{i,2};
         for j = 1:numel(x_bresenham)
@@ -512,12 +488,17 @@ imshow(crackWidthStrand);
 title ('Rasterization visualization of a single crack width');
 
 %--------------------------------------------------------------------------
+% Plot the smooth crack width map over the whole crack area
+widthMap = crackWidthMap(BW2, idx, crackWidthscaled, pixelSize, crackMapSmoothness);
+crackWidthMapVisualize(widthMap, crackMapBackground);
+
+%--------------------------------------------------------------------------
 % Plot the crack lines movie
 if(crackLineMovie)
     figure; %#ok<UNRCH>
     imshow(greenCL);
     hold on
-    for m = 1:length(bresenham_cell)
+    for m = 1:size(bresenham_cell, 1)
         xnew_array = bresenham_cell{m,1};
         ynew_array = bresenham_cell{m,2};
 

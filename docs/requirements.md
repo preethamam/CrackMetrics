@@ -28,6 +28,7 @@ The Python packages are listed in [Installation](installation.md#python-for-crac
 | I1 | Accept single-channel and three-channel images that MATLAB's `imread` can read |
 | I2 | Accept photos, and black-and-white crack masks with either polarity |
 | I3 | Let the user set the real size of one pixel; the default of 1 gives results in pixels |
+| I4 | Optionally resize the image, with the results still in the original scale |
 
 ## Functions
 
@@ -42,6 +43,8 @@ The Python packages are listed in [Installation](installation.md#python-for-crac
 | F7 | Show the centerline, perpendicular directions, width map and width distribution |
 | F8 | Remove short side branches and reject non-crack regions with trained classifiers |
 | F9 | Optionally segment cracks with a deep network |
+| F10 | Leave junction outliers and gaps out of the width statistics |
+| F11 | Show a smooth width map that covers exactly the crack area |
 
 ## Quality
 
@@ -59,15 +62,16 @@ With `data/samples/crop_A.bmp` and otherwise unchanged settings:
 
 | `thinPrune` | `pruneThresh` | Average | Maximum | Length |
 |---|---|---|---|---|
-| `'alex'` | `0.1` | 15.3583 | 44.0000 | 882 |
-| `'alex'` | `0.5` | 15.8637 | 44.0000 | 559 |
-| `'conventional'` | Not used | 15.9941 | 79.6667 | 1238 |
+| `'alex'` | `0.1` | 12.1667 | 21.5000 | 882 |
+| `'alex'` | `0.5` | 12.3739 | 21.5000 | 559 |
+| `'conventional'` | Not used | 11.6061 | 21.3333 | 1238 |
 
-These were measured with MATLAB R2025b on an Intel Mac.
+These were measured with MATLAB R2025b on an Intel Mac. `runtests('tests')` checks them, along with shapes of known width.
 
 ## Known gaps
 
 - Windows and Linux have not been tested since the project was reorganized.
 - The trained classifiers and the deep network model are not included, so F8 and F9 cannot be run from the repository alone.
+- The Frangi filter can overstate widths. See [Limitations](methodology.md#limitations).
 - Width and length are pixel counts and have known biases. See [Limitations](methodology.md#limitations).
-- There are no automated tests.
+- The automated tests cover the width measurement and black-and-white input, not crack detection in photos, branch removal or the classifiers.

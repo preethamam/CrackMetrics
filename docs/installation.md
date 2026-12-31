@@ -34,7 +34,7 @@ From the project folder, run:
 compileMexFiles
 ```
 
-This builds the `'alex'` skeleton (`skeleton.cpp`) and the fast marching files (`msfm2d.c`, `msfm3d.c` and `rk4.c`) next to their source files. It was tested with MATLAB R2025b and Xcode 26 on an Intel Mac.
+This builds the `'alex'` skeleton (`skeleton.cpp`) and the fast marching files (`msfm2d.c`, `msfm3d.c` and `rk4.c`) next to their source files. It was tested with MATLAB R2025b on an Intel Mac, where `'FMM'` then runs on the sample image. It has not been tested on Windows, Linux or Apple silicon.
 
 To build only the `'alex'` skeleton, run this from `thirdParty/skeleton/`:
 
